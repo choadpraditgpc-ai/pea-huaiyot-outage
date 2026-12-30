@@ -7,6 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <style>
     :root {
       --pea-purple: #6A0D83;
@@ -689,6 +691,139 @@
       height: 100%;
       border: 0;
       display: block;
+    }
+
+    #interactiveMapWrap {
+      width: 100%;
+      height: 100%;
+      position: relative;
+    }
+
+    #interactiveMap {
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      z-index: 1;
+      font-family: 'Prompt', sans-serif;
+    }
+
+    .map-mode-switch {
+      display: inline-flex;
+      background: #F3F4F6;
+      border: 1px solid #E5E7EB;
+      border-radius: 10px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .map-mode-btn {
+      border: none;
+      background: transparent;
+      color: #4B5563;
+      font-family: inherit;
+      font-size: 0.77rem;
+      font-weight: 500;
+      padding: 5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+
+    .map-mode-btn.active {
+      background: var(--pea-purple);
+      color: #FFFFFF;
+      font-weight: 600;
+      box-shadow: 0 1px 4px rgba(106, 13, 131, 0.25);
+    }
+
+    .map-floating-tools {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 500;
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .map-tool-btn {
+      background: rgba(255, 255, 255, 0.96);
+      color: #1F2937;
+      border: 1px solid rgba(106, 13, 131, 0.22);
+      border-radius: 9px;
+      padding: 6px 11px;
+      font-family: 'Prompt', sans-serif;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .map-tool-btn:hover,
+    .map-tool-btn.active {
+      background: var(--pea-purple);
+      color: #FFFFFF;
+      border-color: var(--pea-purple);
+    }
+
+    .map-touch-hint {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      z-index: 500;
+      background: rgba(17, 24, 39, 0.76);
+      color: #FFFFFF;
+      font-size: 0.73rem;
+      padding: 5px 11px;
+      border-radius: 999px;
+      pointer-events: none;
+      backdrop-filter: blur(2px);
+    }
+
+    .map-card.is-fullscreen {
+      position: fixed;
+      inset: 0;
+      z-index: 1500;
+      border-radius: 0;
+      border: none;
+      display: flex;
+      flex-direction: column;
+      background: #FFFFFF;
+    }
+
+    .map-card.is-fullscreen .map-embed-wrap {
+      flex: 1;
+      height: auto !important;
+    }
+
+    .leaflet-popup-content {
+      font-family: 'Prompt', sans-serif;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      margin: 10px 12px;
+    }
+
+    .leaflet-popup-content strong {
+      color: var(--pea-purple);
+    }
+
+    .popup-gmaps-link {
+      display: inline-block;
+      margin-top: 6px;
+      background: #FAF5FF;
+      color: var(--pea-purple) !important;
+      border: 1px solid #D8B4FE;
+      border-radius: 7px;
+      padding: 4px 9px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-decoration: none;
     }
 
     /* Footer */
@@ -1764,10 +1899,14 @@
           </div>
           <div>
             <h2>แผนที่ภาพรวมพื้นที่ไฟฟ้าดับ</h2>
-            <p>แสดงข้อมูลจาก Google My Maps โดยตรง</p>
+            <p id="mapSubtitleText">ใช้นิ้วถ่าง-หุบเพื่อซูมเข้าออก และแตะจุดมิเตอร์ดูรายละเอียดได้</p>
           </div>
         </div>
-        <div class="map-header-actions">
+        <div class="map-header-actions" style="flex-wrap:wrap;">
+          <div class="map-mode-switch" role="group" aria-label="เลือกรูปแบบแผนที่">
+            <button type="button" class="map-mode-btn active" id="modeInteractiveBtn">แผนที่ซูมนิ้วได้</button>
+            <button type="button" class="map-mode-btn" id="modeMyMapsBtn">Google My Maps</button>
+          </div>
           <a id="openMapExternal" class="open-map-link" href="#" target="_blank" rel="noopener noreferrer">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
@@ -1781,12 +1920,22 @@
       </div>
 
       <div class="map-embed-wrap">
+        <div id="interactiveMapWrap">
+          <div id="interactiveMap" aria-label="แผนที่โต้ตอบรองรับการซูมด้วยนิ้วมือ"></div>
+          <div class="map-floating-tools">
+            <button type="button" class="map-tool-btn" id="toggleMapLayerBtn" title="สลับแผนที่ถนน / ภาพถ่ายดาวเทียม">ดาวเทียม</button>
+            <button type="button" class="map-tool-btn" id="locateUserBtn" title="แสดงตำแหน่งปัจจุบันของฉัน">ตำแหน่งฉัน</button>
+            <button type="button" class="map-tool-btn" id="toggleFullscreenMapBtn" title="ขยายแผนที่เต็มจอ">เต็มจอ</button>
+          </div>
+          <div class="map-touch-hint">ใช้นิ้วถ่าง-หุบเพื่อซูมเข้าออก · แตะจุดสีแดงเพื่อดูเลขมิเตอร์</div>
+        </div>
         <iframe
           id="googleMyMapsFrame"
           title="แผนที่ภาพรวมพื้นที่ไฟฟ้าดับ"
           loading="lazy"
           allowfullscreen
           referrerpolicy="no-referrer-when-downgrade"
+          style="display:none;"
         ></iframe>
       </div>
     </section>
@@ -2411,6 +2560,253 @@
       updateMeterCount();
       updatePowerStatus();
       renderPromoBanner();
+      initOrRefreshInteractiveMap();
+    }
+
+    // =========================================================================
+    //  แผนที่โต้ตอบรองรับการซูมด้วยนิ้วมือ (Pinch-to-Zoom) + โหลดเลเยอร์ KML
+    // =========================================================================
+    const mapState = {
+      map: null,
+      roadLayer: null,
+      satLayer: null,
+      isSatellite: false,
+      metersGroup: null,
+      kmlGroup: null,
+      userMarker: null,
+      highlightMarker: null,
+      markerByMeter: new Map(),
+      loadedKmlMid: "",
+      mode: "interactive"
+    };
+
+    function setMapViewMode(mode) {
+      mapState.mode = mode;
+      const interactiveWrap = document.getElementById("interactiveMapWrap");
+      const iframe = document.getElementById("googleMyMapsFrame");
+      const btnInter = document.getElementById("modeInteractiveBtn");
+      const btnMyMaps = document.getElementById("modeMyMapsBtn");
+      const subEl = document.getElementById("mapSubtitleText");
+
+      const showInteractive = mode === "interactive" && typeof window.L !== "undefined";
+      interactiveWrap.style.display = showInteractive ? "block" : "none";
+      iframe.style.display = showInteractive ? "none" : "block";
+      btnInter.classList.toggle("active", showInteractive);
+      btnMyMaps.classList.toggle("active", !showInteractive);
+
+      if (subEl) {
+        subEl.textContent = showInteractive
+          ? "ใช้นิ้วถ่าง-หุบเพื่อซูมเข้าออก และแตะจุดมิเตอร์ดูรายละเอียดได้"
+          : "แสดงข้อมูลจาก Google My Maps โดยตรง";
+      }
+
+      if (showInteractive && mapState.map) {
+        setTimeout(() => mapState.map.invalidateSize(), 60);
+      }
+    }
+
+    function kmlColorToHex(kmlColor) {
+      const c = String(kmlColor || "").trim().replace(/^#/, "");
+      if (c.length === 8) {
+        // KML uses aabbggrr
+        const bb = c.slice(2, 4);
+        const gg = c.slice(4, 6);
+        const rr = c.slice(6, 8);
+        return `#${rr}${gg}${bb}`;
+      }
+      return null;
+    }
+
+    function parseKmlCoords(text) {
+      return String(text || "")
+        .trim()
+        .split(/\s+/)
+        .map((pair) => {
+          const parts = pair.split(",");
+          const lng = parseFloat(parts[0]);
+          const lat = parseFloat(parts[1]);
+          return Number.isFinite(lat) && Number.isFinite(lng) ? [lat, lng] : null;
+        })
+        .filter(Boolean);
+    }
+
+    async function loadGoogleMyMapsKml(mid) {
+      if (!mid || !mapState.map || !mapState.kmlGroup) return;
+      if (mapState.loadedKmlMid === mid) return;
+      if (!/^https?:$/i.test(window.location.protocol)) return;
+
+      mapState.kmlGroup.clearLayers();
+      try {
+        const res = await fetch(`/kml?mid=${encodeURIComponent(mid)}`);
+        if (!res.ok) return;
+        const xmlText = await res.text();
+        const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+        if (doc.querySelector("parsererror")) return;
+
+        // Parse KML styles
+        const styles = {};
+        doc.querySelectorAll("Style[id]").forEach((st) => {
+          const id = "#" + st.getAttribute("id");
+          const lineCol = kmlColorToHex(st.querySelector("LineStyle > color")?.textContent);
+          const polyCol = kmlColorToHex(st.querySelector("PolyStyle > color")?.textContent);
+          const width = parseFloat(st.querySelector("LineStyle > width")?.textContent || "3");
+          styles[id] = { lineCol, polyCol, width: Number.isFinite(width) ? Math.min(8, Math.max(2, width)) : 3 };
+        });
+
+        doc.querySelectorAll("StyleMap[id]").forEach((sm) => {
+          const id = "#" + sm.getAttribute("id");
+          const normalUrl = sm.querySelector("Pair > styleUrl")?.textContent?.trim();
+          if (normalUrl && styles[normalUrl]) styles[id] = styles[normalUrl];
+        });
+
+        doc.querySelectorAll("Placemark").forEach((pm) => {
+          const name = pm.querySelector("name")?.textContent?.trim() || "";
+          const desc = pm.querySelector("description")?.textContent?.trim() || "";
+          const stUrl = pm.querySelector("styleUrl")?.textContent?.trim() || "";
+          const st = styles[stUrl] || {};
+          const stroke = st.lineCol || "#E11D48";
+          const fill = st.polyCol || "#F43F5E";
+          const popupHtml = name
+            ? `<div><strong>${escapeHtml(name)}</strong>${desc ? `<div style="margin-top:3px;color:#4B5563;">${escapeHtml(desc.replace(/<[^>]+>/g, " ").trim().slice(0, 160))}</div>` : ""}</div>`
+            : "";
+
+          pm.querySelectorAll("Polygon outerBoundaryIs LinearRing coordinates").forEach((cEl) => {
+            const pts = parseKmlCoords(cEl.textContent);
+            if (pts.length >= 3) {
+              const poly = L.polygon(pts, {
+                color: stroke,
+                weight: st.width || 3,
+                fillColor: fill,
+                fillOpacity: 0.2
+              });
+              if (popupHtml) poly.bindPopup(popupHtml);
+              poly.addTo(mapState.kmlGroup);
+            }
+          });
+
+          pm.querySelectorAll("LineString coordinates").forEach((cEl) => {
+            const pts = parseKmlCoords(cEl.textContent);
+            if (pts.length >= 2) {
+              const line = L.polyline(pts, {
+                color: stroke,
+                weight: st.width || 4,
+                opacity: 0.9
+              });
+              if (popupHtml) line.bindPopup(popupHtml);
+              line.addTo(mapState.kmlGroup);
+            }
+          });
+        });
+
+        mapState.loadedKmlMid = mid;
+      } catch {
+        // Silently keep meter pins if KML proxy is unavailable
+      }
+    }
+
+    function initOrRefreshInteractiveMap() {
+      if (typeof window.L === "undefined") {
+        setMapViewMode("mymaps");
+        return;
+      }
+
+      const lat = Number.isFinite(Number(currentConfig.mapCenterLat)) ? Number(currentConfig.mapCenterLat) : 7.799;
+      const lng = Number.isFinite(Number(currentConfig.mapCenterLng)) ? Number(currentConfig.mapCenterLng) : 99.621;
+      const zoom = Number.isFinite(Number(currentConfig.mapZoom)) ? Number(currentConfig.mapZoom) : 16;
+
+      if (!mapState.map) {
+        mapState.map = L.map("interactiveMap", {
+          center: [lat, lng],
+          zoom: zoom,
+          zoomControl: true,
+          touchZoom: true,
+          dragging: true,
+          scrollWheelZoom: true,
+          doubleClickZoom: true,
+          bounceAtZoomLimits: false
+        });
+
+        mapState.roadLayer = L.tileLayer("https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=th", {
+          maxZoom: 20,
+          attribution: "&copy; Google Maps"
+        });
+        mapState.satLayer = L.tileLayer("https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}&hl=th", {
+          maxZoom: 20,
+          attribution: "&copy; Google Satellite"
+        });
+        mapState.roadLayer.addTo(mapState.map);
+
+        mapState.kmlGroup = L.layerGroup().addTo(mapState.map);
+        mapState.metersGroup = L.layerGroup().addTo(mapState.map);
+      } else {
+        mapState.map.setView([lat, lng], zoom);
+      }
+
+      // Render affected meter pins
+      mapState.metersGroup.clearLayers();
+      mapState.markerByMeter.clear();
+      const meters = getAllMeters();
+      const boundsPts = [];
+
+      meters.forEach((m) => {
+        const mLat = parseFloat(m.lat);
+        const mLng = parseFloat(m.lng);
+        if (!Number.isFinite(mLat) || !Number.isFinite(mLng)) return;
+        boundsPts.push([mLat, mLng]);
+
+        const isPublic = Boolean(m.place);
+        const marker = L.circleMarker([mLat, mLng], {
+          radius: isPublic ? 8 : 6.5,
+          color: "#FFFFFF",
+          weight: 2,
+          fillColor: isPublic ? "#6A0D83" : "#E11D48",
+          fillOpacity: 0.92
+        });
+
+        const popupHtml = `
+          <div>
+            <strong>มิเตอร์: ${escapeHtml(m.meter)}</strong>
+            ${m.place ? `<div style="color:#6A0D83;font-weight:500;">${escapeHtml(m.place)}</div>` : ""}
+            <div style="color:#4B5563;">${escapeHtml(m.area || "")}</div>
+            ${m.tr ? `<div style="font-size:0.74rem;color:#6B7280;">หม้อแปลง: ${escapeHtml(m.tr)}</div>` : ""}
+            <a class="popup-gmaps-link" href="https://www.google.com/maps?q=${mLat},${mLng}" target="_blank" rel="noopener noreferrer">นำทางด้วย Google Maps →</a>
+          </div>
+        `;
+        marker.bindPopup(popupHtml);
+        marker.addTo(mapState.metersGroup);
+        mapState.markerByMeter.set(normalizeText(m.meter), { marker, lat: mLat, lng: mLng });
+      });
+
+      if (boundsPts.length > 0 && (!currentConfig.mapCenterLat || !currentConfig.mapCenterLng)) {
+        mapState.map.fitBounds(boundsPts, { padding: [30, 30], maxZoom: 18 });
+      }
+
+      loadGoogleMyMapsKml(currentConfig.mapMid);
+      setMapViewMode(mapState.mode);
+    }
+
+    function focusMeterOnInteractiveMap(meterNo, lat, lng) {
+      if (!mapState.map || !Number.isFinite(lat) || !Number.isFinite(lng)) return;
+      setMapViewMode("interactive");
+      const mapCard = document.querySelector(".map-card");
+      if (mapCard) mapCard.scrollIntoView({ behavior: "smooth", block: "center" });
+
+      if (mapState.highlightMarker) {
+        mapState.map.removeLayer(mapState.highlightMarker);
+      }
+      mapState.highlightMarker = L.circleMarker([lat, lng], {
+        radius: 14,
+        color: "#F59E0B",
+        weight: 3,
+        fillColor: "#FBBF24",
+        fillOpacity: 0.3
+      }).addTo(mapState.map);
+
+      mapState.map.setView([lat, lng], 19, { animate: true });
+      const entry = mapState.markerByMeter.get(normalizeText(meterNo));
+      if (entry && entry.marker) {
+        setTimeout(() => entry.marker.openPopup(), 350);
+      }
     }
 
     function sanitizePromoHref(url) {
@@ -2579,12 +2975,21 @@
     function renderSingleAffected(item) {
       const mapBtn =
         item.lat && item.lng
-          ? `<a class="map-jump-btn" href="https://www.google.com/maps?q=${item.lat},${item.lng}" target="_blank" rel="noopener noreferrer">
+          ? `<button type="button" class="map-jump-btn" style="font-family:inherit;cursor:pointer;" onclick="focusMeterOnInteractiveMap('${escapeHtml(item.meter)}', ${Number(item.lat)}, ${Number(item.lng)})">
+               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                 <circle cx="11" cy="11" r="8"></circle>
+                 <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                 <line x1="11" y1="8" x2="11" y2="14"></line>
+                 <line x1="8" y1="11" x2="14" y2="11"></line>
+               </svg>
+               <span>ซูมดูตำแหน่งบนแผนที่</span>
+             </button>
+             <a class="map-jump-btn" href="https://www.google.com/maps?q=${item.lat},${item.lng}" target="_blank" rel="noopener noreferrer">
                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path>
                  <circle cx="12" cy="10" r="3"></circle>
                </svg>
-               <span>ดูพิกัดมิเตอร์บน Google Maps</span>
+               <span>เปิดนำทาง Google Maps</span>
              </a>`
           : "";
 
@@ -4033,6 +4438,66 @@
       document.getElementById("promoImageFileInput").value = "";
       updatePromoThumbPreview("", "");
       showToast("ลบรูปโปสเตอร์แล้ว — จะแสดงแบนเนอร์ PEA Solar สำเร็จรูปแทน");
+    });
+
+    // Interactive Map Mode, Satellite Layer, GPS Locate & Fullscreen Controls
+    document.getElementById("modeInteractiveBtn").addEventListener("click", () => setMapViewMode("interactive"));
+    document.getElementById("modeMyMapsBtn").addEventListener("click", () => setMapViewMode("mymaps"));
+
+    document.getElementById("toggleMapLayerBtn").addEventListener("click", (e) => {
+      if (!mapState.map) return;
+      mapState.isSatellite = !mapState.isSatellite;
+      if (mapState.isSatellite) {
+        mapState.map.removeLayer(mapState.roadLayer);
+        mapState.satLayer.addTo(mapState.map);
+        e.currentTarget.textContent = "แผนที่ปกติ";
+        e.currentTarget.classList.add("active");
+      } else {
+        mapState.map.removeLayer(mapState.satLayer);
+        mapState.roadLayer.addTo(mapState.map);
+        e.currentTarget.textContent = "ดาวเทียม";
+        e.currentTarget.classList.remove("active");
+      }
+    });
+
+    document.getElementById("locateUserBtn").addEventListener("click", () => {
+      if (!mapState.map || !navigator.geolocation) {
+        showToast("อุปกรณ์นี้ไม่รองรับการระบุตำแหน่ง GPS");
+        return;
+      }
+      showToast("กำลังค้นหาตำแหน่งปัจจุบันของท่าน...");
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          const uLat = pos.coords.latitude;
+          const uLng = pos.coords.longitude;
+          if (mapState.userMarker) mapState.map.removeLayer(mapState.userMarker);
+          mapState.userMarker = L.circleMarker([uLat, uLng], {
+            radius: 9,
+            color: "#FFFFFF",
+            weight: 3,
+            fillColor: "#2563EB",
+            fillOpacity: 1
+          })
+            .bindPopup("<strong>ตำแหน่งปัจจุบันของท่าน</strong>")
+            .addTo(mapState.map)
+            .openPopup();
+          mapState.map.setView([uLat, uLng], 17, { animate: true });
+        },
+        () => showToast("ไม่สามารถเข้าถึงตำแหน่ง GPS ได้ กรุณาอนุญาตการเข้าถึงตำแหน่ง"),
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    });
+
+    document.getElementById("toggleFullscreenMapBtn").addEventListener("click", (e) => {
+      const card = document.querySelector(".map-card");
+      if (!card) return;
+      const isFull = card.classList.toggle("is-fullscreen");
+      e.currentTarget.textContent = isFull ? "ย่อแผนที่" : "เต็มจอ";
+      e.currentTarget.classList.toggle("active", isFull);
+      document.body.style.overflow = isFull ? "hidden" : "";
+      if (mapState.map) {
+        setTimeout(() => mapState.map.invalidateSize(), 100);
+      }
     });
 
     // Keyboard shortcut Ctrl+Shift+U to open Admin Mode anytime (even if button is hidden)
